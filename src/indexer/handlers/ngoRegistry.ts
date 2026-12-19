@@ -66,9 +66,7 @@ function parseCountryCode(value: ContractEvent['value']): string | null {
 }
 
 /**
- * Entry point for all ngo-registry contract events. Handles `register`,
- * `approved`, `renewed`, `revoked` and the profile events `metadata`,
- * `catset` and `cntrycode` from the same function.
+ * Entry point for all ngo-registry contract events.
  *
  * `register` — emitted when an NGO signs up. Writes: upserts the `ngo` row
  * for the owner address, creating it with `verified: false` or updating its
@@ -90,6 +88,8 @@ function parseCountryCode(value: ContractEvent['value']): string | null {
  * `revoked` — emitted when an admin revokes a previously-approved NGO.
  * Writes: sets `verified: false` and clears `verifiedAt` on the matching
  * `ngo` row via `updateMany`.
+ *
+ * `renamed` updates the registered name without changing the display name override.
  *
  * `metadata`, `catset` and `cntrycode` — emitted when an NGO's profile is
  * set in the registry. Writes: store the metadata URI, the category list and
@@ -175,10 +175,17 @@ export async function handleNgoRegistryEvent(event: ContractEvent): Promise<void
     return;
   }
 
-  if (topic === 'metadata' || topic === 'catset' || topic === 'cntrycode') {
+  if (topic === 'renamed' || topic === 'metadata' || topic === 'catset' || topic === 'cntrycode') {
     let data: Prisma.NgoUpdateManyMutationInput;
     let payload: Prisma.InputJsonObject;
-    if (topic === 'metadata') {
+    if (topic === 'renamed') {
+      const name: unknown = scValToNative(event.value);
+      if (typeof name !== 'string' || !name.trim()) {
+        throw new TypeError('NGO name must be a non-empty string');
+      }
+      data = { name };
+      payload = { ownerAddress, name };
+    } else if (topic === 'metadata') {
       const metadataUri = parseMetadataUri(event.value);
       data = { metadataUri };
       payload = { ownerAddress, metadataUri };
